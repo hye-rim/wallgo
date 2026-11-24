@@ -109,15 +109,19 @@ function handleEvents() { for (const e of st.events) { if (e.t === 'move') sfx.m
 function afterAct() { if (st.over) return finish(); later(next, 500); }
 
 // ---------- 입력 ----------
+function segDist(px, py, [x1, y1, x2, y2]) { const dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); }
 function cellAt(px, py) { const c = Math.floor((px - M) / CS), r = Math.floor((py - M) / CS); return r >= 0 && r < L.N && c >= 0 && c < L.N ? L.cell(r, c) : -1; }
 cvs.addEventListener('click', (e) => {
   if (!st || st.over || busy || st.turn !== 'you' || mode !== 'play') return;
   const rect = cvs.getBoundingClientRect(), px = (e.clientX - rect.left) * (S / rect.width), py = (e.clientY - rect.top) * (S / rect.height), i = cellAt(px, py);
   if (st.phase === 'place') { if (i >= 0 && L.place(st, 'you', i).ok) { sfx.place(); tutorialSignal('place'); render(); afterAct(); } return; }
-  if (pending) {                                                                       // 벽 세울 면 고르기: 클릭한 곳에서 가장 가까운 후보 변
-    const opts = L.wallOptions(st, pending.dest, pending.breakEdge); let best = null, bd = CS * 0.55;
-    for (const w of opts) { const [x1, y1, x2, y2] = edgeSeg(w.edge), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d = Math.hypot(px - mx, py - my); if (d < bd) { bd = d; best = w; } }
-    if (best) { const p = pending; pending = null; selected = null; const r = L.act(st, 'you', { from: p.from, dest: p.dest, breakEdge: p.breakEdge, wall: best.edge }); if (r.ok) { lastMove = { from: p.from, dest: p.dest, t: 1.2 }; handleEvents(); tutorialSignal('move'); render(); afterAct(); } }
+  if (pending) {                                                                       // 벽 세울 면 고르기: 누른 곳에서 가장 가까운 후보 변(선분까지 거리)
+    const opts = L.wallOptions(st, pending.dest, pending.breakEdge);
+    const ds = opts.map((w) => ({ w, d: segDist(px, py, edgeSeg(w.edge)) })).sort((a, b) => a.d - b.d);
+    // 너무 멀거나(말 곁이 아님), 칸 한가운데라 어느 면인지 모호하면 세우지 않고 안내한다
+    const best = ds.length && ds[0].d < CS * 0.6 && !(ds[1] && ds[1].d - ds[0].d < CS * 0.12) ? ds[0].w : null;
+    if (!best) { setMsg(ds.length && ds[0].d < CS * 0.6 ? '어느 면인지 모르겠어요. 분홍색 선 가까이를 눌러요' : '벽은 방금 옮긴 말 곁의 분홍색 면에만 세울 수 있어요'); sfx.select(); return; }
+    { const p = pending; pending = null; selected = null; const r = L.act(st, 'you', { from: p.from, dest: p.dest, breakEdge: p.breakEdge, wall: best.edge }); if (r.ok) { lastMove = { from: p.from, dest: p.dest, t: 1.2 }; handleEvents(); tutorialSignal('move'); render(); afterAct(); } }
     return;
   }
   if (i < 0) return;
