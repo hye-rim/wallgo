@@ -32,7 +32,8 @@ test('moves: one or two steps up, down, left or right (turning allowed), not ont
   assert.ok(dests.includes(c(2, 2)) && dests.includes(c(4, 2)), 'a bent two-step path');
   assert.ok(dests.includes(c(2, 4)) && dests.includes(c(4, 4)), 'around the piece at (3,4) by going up/down then right');
   assert.ok(!dests.includes(c(3, 4)) && !dests.includes(c(3, 5)), 'not onto or through the other piece');
-  assert.ok(!dests.includes(c(3, 3)), 'staying is not a move');
+  const stay = L.moves(st, 'you').find((m) => m.dest === c(3, 3));
+  assert.ok(stay && stay.breakEdge === null, 'staying (zero steps) is a move');
   st.walls.add(L.edgeId(c(3, 3), c(3, 2))); st.breaks.you = 0;
   const d2 = L.moves(st, 'you').map((m) => m.dest); assert.ok(!d2.includes(c(3, 2)) && !d2.includes(c(3, 1)), 'a wall blocks the straight way when no break is left');
   st.breaks.you = 1; const d3 = L.moves(st, 'you').map((m) => m.dest); assert.ok(d3.includes(c(3, 2)), 'reachable by breaking the wall (one break left)');
@@ -84,6 +85,20 @@ test('a tie on cells is decided by the biggest single region, then it is a draw'
   assert.deepStrictEqual(t.score, { you: 8 + 8, cpu: 6 + 6 }); assert.deepStrictEqual(t.best, { you: 8, cpu: 6 });
   const st2 = ready([c(0, 0)], [c(0, 6)]); for (let r = 0; r < 7; r++) st2.walls.add(L.edgeId(c(r, 3), c(r, 4)));           // 28 : 21
   st2.score = L.tally(st2).score; assert.ok(st2.score.you > st2.score.cpu);
+});
+
+test('pieces that block each other can still stay and build a wall, so the game does not freeze', () => {
+  const st = ready([c(0, 0)], [c(0, 1)]); st.breaks.you = 0; st.breaks.cpu = 0;
+  for (const [a, b] of [[c(0, 0), c(1, 0)], [c(0, 1), c(1, 1)], [c(0, 1), c(0, 2)]]) st.walls.add(L.edgeId(a, b));
+  const ms = L.moves(st, 'you'); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].dest, c(0, 0));
+  assert.ok(L.act(st, 'you', { from: c(0, 0), dest: c(0, 0), wall: L.edgeId(c(0, 0), c(0, 1)) }).ok);
+  assert.ok(st.over); assert.deepStrictEqual(st.score, { you: 1, cpu: 1 });
+});
+
+test('a fully walled piece cannot stay either (nothing to build)', () => {
+  const st = ready([c(0, 0)], [c(6, 6)]); st.breaks.you = 0;
+  for (const [a, b] of [[c(0, 0), c(0, 1)], [c(0, 0), c(1, 0)]]) st.walls.add(L.edgeId(a, b));
+  assert.strictEqual(L.moves(st, 'you').length, 0);
 });
 
 test('a side that cannot move is skipped; if nobody can move the game ends', () => {

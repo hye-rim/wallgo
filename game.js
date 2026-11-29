@@ -68,7 +68,7 @@ function draw() {
   for (let k = 0; k <= L.N; k++) { ctx.beginPath(); ctx.moveTo(M + k * CS, M); ctx.lineTo(M + k * CS, M + L.N * CS); ctx.moveTo(M, M + k * CS); ctx.lineTo(M + L.N * CS, M + k * CS); ctx.stroke(); }
   ctx.strokeStyle = '#5b3a1a'; ctx.lineWidth = 5; ctx.strokeRect(M, M, L.N * CS, L.N * CS);
   // 이동 후보
-  if (mode === 'play' && selected !== null && !pending) for (const m of L.moves(st, 'you').filter((x) => x.from === selected)) { ctx.beginPath(); ctx.arc(cx(m.dest), cy(m.dest), CS * 0.2, 0, Math.PI * 2); ctx.fillStyle = m.breakEdge !== null ? 'rgba(255,150,40,.95)' : 'rgba(63,191,90,.9)'; ctx.fill(); }
+  if (mode === 'play' && selected !== null && !pending) for (const m of L.moves(st, 'you').filter((x) => x.from === selected && x.dest !== selected)) { ctx.beginPath(); ctx.arc(cx(m.dest), cy(m.dest), CS * 0.2, 0, Math.PI * 2); ctx.fillStyle = m.breakEdge !== null ? 'rgba(255,150,40,.95)' : 'rgba(63,191,90,.9)'; ctx.fill(); }
   if (mode === 'setup' || (st.phase === 'place' && st.turn === 'you' && !busy)) { const occ = L.occupied(st); for (let i = 0; i < L.N * L.N; i++) if (!occ.has(i)) { ctx.beginPath(); ctx.arc(cx(i), cy(i), CS * 0.1, 0, Math.PI * 2); ctx.fillStyle = 'rgba(63,191,90,.55)'; ctx.fill(); } }
   // 벽
   for (const e of st.walls) drawSeg(e, '#5b3a1a', Math.max(5, CS * 0.14));
@@ -96,7 +96,7 @@ function next() {
   if (st.turn === 'cpu') { busy = true; setMsg('컴퓨터가 생각하는 중...'); render(); later(cpuTurn, 650); return; }
   busy = false; render();
   if (st.phase === 'place') setMsg(`내 말을 놓아요 (${st.pieces.you.length}/${st.total}) — 아무 빈 칸이나 눌러요`);
-  else setMsg('내 말을 눌러 고르고, 1~2칸 이동할 곳을 눌러요. 그다음 말 곁에 벽을 하나 세워요');
+  else setMsg('내 말을 눌러 고르고, 0~2칸 이동할 곳을 눌러요(제자리는 말을 한 번 더). 그다음 말 곁에 벽을 하나 세워요');
 }
 function cpuTurn() {
   if (!st || st.over) return;
@@ -125,13 +125,14 @@ cvs.addEventListener('click', (e) => {
     return;
   }
   if (i < 0) return;
-  if (st.pieces.you.includes(i)) { selected = selected === i ? null : i; sfx.select(); if (selected !== null) tutorialSignal('select'); render(); return; }
+  // 고른 말을 한 번 더 누르면 제자리(0칸 이동). 제자리에서 세울 벽이 없으면 선택을 푼다
+  if (st.pieces.you.includes(i) && !(selected === i && L.moves(st, 'you').some((x) => x.from === i && x.dest === i))) { selected = selected === i ? null : i; sfx.select(); if (selected !== null) { tutorialSignal('select'); setMsg('초록 점으로 옮기거나, 이 말을 한 번 더 누르면 제자리에서 벽만 세워요'); } render(); return; }
   if (selected !== null) {
     const m = L.moves(st, 'you').find((x) => x.from === selected && x.dest === i);
     if (m) {
       const opts = L.wallOptions(st, m.dest, m.breakEdge);
       if (!opts.length) { selected = null; const r = L.act(st, 'you', { from: m.from, dest: m.dest, breakEdge: m.breakEdge, wall: -1 }); if (r.ok) { handleEvents(); render(); afterAct(); } return; }
-      pending = { from: m.from, dest: m.dest, breakEdge: m.breakEdge }; setMsg(m.breakEdge !== null ? '벽을 부수고 이동! 이제 말 곁에 세울 벽을 눌러요 (분홍색 면)' : '말 곁에 세울 벽을 눌러요 (분홍색 면)'); sfx.move(); render();
+      pending = { from: m.from, dest: m.dest, breakEdge: m.breakEdge }; setMsg(m.dest === m.from ? '제자리! 말 곁에 세울 벽을 눌러요 (분홍색 면)' : m.breakEdge !== null ? '벽을 부수고 이동! 이제 말 곁에 세울 벽을 눌러요 (분홍색 면)' : '말 곁에 세울 벽을 눌러요 (분홍색 면)'); sfx.move(); render();
     }
   }
 });
@@ -153,7 +154,7 @@ function finish() {
 }
 function showTitle() {
   clearTimers(); mode = 'title'; busy = true;
-  const rules = `<p>7×7 판에서 <b>말 4개씩</b>(연습은 2개)을 번갈아 아무 빈 칸에 놓아요. 내 차례에 <b>말 하나를 1~2칸</b>(상하좌우, 꺾어도 돼요, 다른 말은 못 지나가요) 움직이고, 그 말의 <b>한 면에 벽을 세워요</b>. 벽은 못 넘지만 <b>한 번</b>은 벽을 부수고 지나갈 수 있어요.<br>모든 말이 <b>벽으로 갈라져 한 영역에 한 사람의 말만</b> 남으면 끝나고, <b>영역의 칸 수가 많은 쪽</b>이 이겨요(같으면 가장 큰 영역).</p>`;
+  const rules = `<p>7×7 판에서 <b>말 4개씩</b>(연습은 2개)을 번갈아 아무 빈 칸에 놓아요. 내 차례에 <b>말 하나를 0~2칸</b>(상하좌우, 꺾어도 돼요, 다른 말은 못 지나가요, 제자리는 고른 말을 한 번 더) 움직이고, 그 말의 <b>한 면에 벽을 세워요</b>. 벽은 못 넘지만 <b>한 번</b>은 벽을 부수고 지나갈 수 있어요.<br>모든 말이 <b>벽으로 갈라져 한 영역에 한 사람의 말만</b> 남으면 끝나고, <b>영역의 칸 수가 많은 쪽</b>이 이겨요(같으면 가장 큰 영역).</p>`;
   if (TUT) { showOverlay(`<h1>벽바둑 🧱</h1>${rules}<div class="col"><button id="b1">시작하기</button></div>`); $('b1').onclick = () => startGame('easy'); return; }
   const rows = LEVELS.map((l) => { const r = rec[l.id] || {}; return `<button data-lv="${l.id}">${l.name}<small>${l.desc}${r.w || r.l ? ` · ${r.w || 0}승 ${r.l || 0}패` : ''}</small></button>`; }).join('');
   showOverlay(`<h1>벽바둑 🧱</h1>${rules}<div class="col">${rows}</div>`);

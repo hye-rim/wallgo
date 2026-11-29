@@ -39,7 +39,7 @@ const LOGIC_WG = (() => {
     return { ok: true };
   }
 
-  // 한 말이 갈 수 있는 곳: 상하좌우로 한 칸 또는 두 칸(방향을 꺾어도 됨), 말이 있는 칸은 지나지 못하고, 벽은 못 넘는다.
+  // 한 말이 갈 수 있는 곳: 제자리(0칸), 상하좌우로 한 칸 또는 두 칸(방향을 꺾어도 됨), 말이 있는 칸은 지나지 못하고, 벽은 못 넘는다.
   // 벽 부수기가 남아 있으면 길에 있는 벽 하나를 부수고 지나갈 수 있다(breakEdge)
   function moves(st, side) {
     const occ = occupied(st), out = [], seen = new Set();
@@ -57,6 +57,8 @@ const LOGIC_WG = (() => {
         }
       };
       walk(from, 0, null, [from]);
+      // 0칸 이동(제자리): 움직이지 않고 그 자리에서 벽만 세운다. 세울 면이 있을 때만 (말끼리 막혀 둘 다 못 움직이는 교착을 없앤다)
+      if (wallOptions(st, from, null).length) out.push({ from, dest: from, breakEdge: null });
     }
     // 같은 말·같은 도착 칸이면 벽을 안 부수는 길을 쓴다(꼭 필요할 때만 부순다)
     const best = new Map();
